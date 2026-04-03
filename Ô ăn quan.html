@@ -1,0 +1,780 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ô Ăn Quan - AI & Visual Tree</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --wood-color: #8d6e63;
+            --cell-color: #d7ccc8;
+            --ai-color: #e53935;
+            --player-color: #1e88e5;
+            --terminal-bg: #0d1117;
+            --terminal-text: #c9d1d9;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #eceff1;
+        }
+
+        /* Overlay Menu */
+        #mode-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            color: white;
+        }
+
+        .menu-box {
+            background: #3e2723;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            border: 2px solid #fb8c00;
+            box-shadow: 0 10px 30px rgba(251, 140, 0, 0.2);
+            width: 90%;
+            max-width: 450px;
+        }
+
+        .menu-btn {
+            display: block;
+            width: 100%;
+            margin: 15px auto;
+            padding: 15px;
+            font-size: 1.1rem;
+            background: #fb8c00;
+            border: none;
+            border-radius: 10px;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s, background 0.2s;
+        }
+
+            .menu-btn:hover {
+                background: #f57c00;
+                transform: scale(1.05);
+            }
+
+        /* Board Design */
+        .wood-board {
+            background: var(--wood-color);
+            padding: 25px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+        }
+
+        .game-grid {
+            display: grid;
+            grid-template-columns: 100px repeat(5, 75px) 100px;
+            grid-template-rows: repeat(2, 100px);
+            gap: 12px;
+            background: #5d4037;
+            padding: 25px 35px;
+            border-radius: 12px;
+            justify-content: center;
+        }
+
+        .quan-left {
+            grid-column: 1;
+            grid-row: 1 / span 2;
+        }
+
+        .quan-right {
+            grid-column: 7;
+            grid-row: 1 / span 2;
+        }
+
+        .cell {
+            background: var(--cell-color);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.2s;
+            position: relative;
+            color: #3e2723;
+            box-shadow: inset 0 4px 6px rgba(0,0,0,0.2);
+        }
+
+            .cell:hover:not(.disabled):not(.quan) {
+                transform: translateY(-2px);
+                background: #efebe9;
+            }
+
+            .cell.quan {
+                border-radius: 55px;
+                background: #a1887f;
+                cursor: default;
+            }
+
+            .cell.disabled {
+                cursor: default;
+                opacity: 0.8;
+                pointer-events: none;
+            }
+
+            .cell.active {
+                border: 4px solid #ffeb3b;
+                box-shadow: 0 0 15px #ffeb3b, inset 0 4px 6px rgba(0,0,0,0.2);
+            }
+
+        /* Pebbles Design */
+        .pebble {
+            width: 14px;
+            height: 14px;
+            background: radial-gradient(circle at 30% 30%, #fffde7, #d7ccc8, #8d6e63);
+            border-radius: 50%;
+            box-shadow: 1px 1px 3px rgba(0,0,0,0.6);
+            margin: 1px;
+        }
+
+        .quan-pebble {
+            width: 32px;
+            height: 32px;
+            background: radial-gradient(circle at 30% 30%, #ffcdd2, #e53935, #b71c1c);
+            border-radius: 50%;
+            box-shadow: 2px 2px 6px rgba(0,0,0,0.7);
+            margin: 2px;
+        }
+
+        /* Terminal Console */
+        .console {
+            background: var(--terminal-bg);
+            color: var(--terminal-text);
+            padding: 15px;
+            border-radius: 8px;
+            flex-grow: 1;
+            overflow-y: auto;
+            font-family: 'Fira Code', 'Consolas', monospace;
+            font-size: 0.8rem;
+            border: 1px solid #30363d;
+            line-height: 1.6;
+        }
+
+            .console::-webkit-scrollbar, .custom-scrollbar::-webkit-scrollbar {
+                width: 6px;
+            }
+
+            .console::-webkit-scrollbar-thumb {
+                background-color: #30363d;
+                border-radius: 10px;
+            }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #3e2723;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #fb8c00;
+            border-radius: 10px;
+        }
+
+        .log-p1 {
+            color: #58a6ff;
+            font-weight: bold;
+            border-left: 3px solid #58a6ff;
+            padding-left: 8px;
+            margin: 4px 0;
+        }
+
+        .log-p2 {
+            color: #ff7b72;
+            font-weight: bold;
+            border-left: 3px solid #ff7b72;
+            padding-left: 8px;
+            margin: 4px 0;
+        }
+
+        .log-score {
+            background: rgba(255, 255, 255, 0.1);
+            color: #f2cc60;
+            padding: 2px 6px;
+            border-radius: 4px;
+            display: inline-block;
+            margin: 2px 0;
+        }
+
+        .log-ai-think {
+            color: #8b949e;
+            font-style: italic;
+            font-size: 0.75rem;
+            margin-left: 15px;
+            display: block;
+        }
+
+        .log-header-turn {
+            color: #f2cc60;
+            border-bottom: 1px double #444;
+            margin-top: 15px;
+            display: block;
+            text-align: center;
+            font-weight: bold;
+            padding-bottom: 5px;
+        }
+
+        .log-danger {
+            color: #ff5252;
+            font-weight: bold;
+        }
+
+        .stat-item {
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        /* AI Tree Canvas */
+        #tree-canvas-container {
+            position: relative;
+            width: 100%;
+            height: 350px;
+            background: #0d1117;
+            overflow: auto;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            margin-top: 15px;
+            user-select: none;
+            cursor: grab;
+        }
+
+            #tree-canvas-container:active {
+                cursor: grabbing;
+            }
+
+        .tree-node-circle {
+            position: absolute;
+            width: 32px;
+            height: 32px;
+            background: #161b22;
+            border: 2px solid #2ea043;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            font-weight: bold;
+            color: #c9d1d9;
+            z-index: 2;
+        }
+
+            .tree-node-circle.pruned {
+                border-color: #f85149;
+                background: #3a1d1d;
+                opacity: 0.6;
+            }
+
+        .node-label {
+            position: absolute;
+            top: 34px;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            color: #8b949e;
+            font-size: 9px;
+            font-weight: 500;
+        }
+
+        .line-connection {
+            position: absolute;
+            height: 1.5px;
+            background: #2ea043;
+            z-index: 1;
+            transform-origin: 0 0;
+            opacity: 0.4;
+            pointer-events: none;
+        }
+
+            .line-connection.pruned-line {
+                background: #f85149;
+            }
+
+        #tree-inner-wrapper {
+            position: relative;
+            width: 4000px;
+            height: 800px;
+        }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center">
+
+    <!-- Start Menu Overlay -->
+    <div id="mode-overlay">
+        <!-- Main Menu -->
+        <div class="menu-box" id="main-menu-box">
+            <h1 class="text-4xl font-black mb-2 text-amber-500">Ô ĂN QUAN</h1>
+            <p class="text-amber-200 mb-6 italic">Minimax & Cây AVL Trực Quan</p>
+            <button class="menu-btn" onclick="showDifficultyMenu()"><i class="fas fa-robot mr-2"></i> NGƯỜI VS MÁY</button>
+            <button class="menu-btn" onclick="startGame('pvp')"><i class="fas fa-user-friends mr-2"></i> NGƯỜI VS NGƯỜI</button>
+            <button class="menu-btn" style="background-color: #1e88e5;" onclick="toggleModal('instructions-modal', true)"><i class="fas fa-book mr-2"></i> HƯỚNG DẪN CÁCH CHƠI</button>
+        </div>
+
+        <!-- Difficulty Menu -->
+        <div class="menu-box" id="difficulty-menu-box" style="display: none;">
+            <h2 class="text-2xl font-black mb-6 text-amber-500 uppercase">Chọn Độ Khó AI</h2>
+            <button class="menu-btn" onclick="startGame('pve', 1)">DỄ</button>
+            <button class="menu-btn" onclick="startGame('pve', 2)">TRUNG BÌNH</button>
+            <button class="menu-btn" onclick="startGame('pve', 4)">KHÓ</button>
+            <button class="menu-btn" style="background-color: #64748b; margin-top: 30px;" onclick="hideDifficultyMenu()"><i class="fas fa-arrow-left mr-2"></i> QUAY LẠI</button>
+        </div>
+    </div>
+
+    <!-- Instructions Modal -->
+    <div id="instructions-modal" class="fixed inset-0 bg-black/95 hidden flex-col justify-center items-center z-[1001] p-4 backdrop-blur-sm">
+        <div class="bg-[#3e2723] p-6 md:p-8 rounded-2xl border-2 border-[#fb8c00] max-w-3xl w-full text-[#c9d1d9] shadow-2xl overflow-y-auto max-h-[90vh] custom-scrollbar">
+            <h2 class="text-3xl md:text-4xl font-black mb-6 text-amber-500 text-center border-b border-amber-500/30 pb-4">Hướng Dẫn Cách Chơi Ô Ăn Quan</h2>
+            <div class="space-y-5 text-sm md:text-base leading-relaxed">
+                <p><strong>1. Thiết lập:</strong> Bàn cờ có 12 ô: 2 ô Quan (lớn ở hai đầu) và 10 ô Dân (nhỏ ở giữa). Mỗi ô Dân ban đầu có 5 viên đá nhỏ. Mỗi ô Quan có 1 viên đá to (trị giá 10 đá nhỏ).</p>
+                <p><strong>2. Rải quân:</strong> Người chơi chọn một ô Dân của mình có đá và rải lần lượt từng viên đá theo một hướng (xuôi hoặc ngược chiều kim đồng hồ) cho đến khi hết đá trên tay.</p>
+                <div>
+                    <p><strong>3. Ăn quân (Capture):</strong></p>
+                    <ul class="list-disc pl-6 space-y-2 mt-2">
+                        <li><strong>Hốt/Tiếp tục:</strong> Nếu viên đá cuối cùng rơi vào một ô có chứa đá (không phải ô trống), người chơi <strong>hốt</strong> toàn bộ số đá trong ô đó và tiếp tục rải (từ ô tiếp theo) theo cùng hướng.</li>
+                        <li><strong>Ăn:</strong> Nếu viên đá cuối cùng rơi vào <strong>ô trống</strong> (không tính ô Quan), và ô kế tiếp sau ô trống đó có chứa đá (Dân hoặc Quan), người chơi sẽ <strong>ăn</strong> toàn bộ số đá trong ô đó. Nếu lặp lại cấu trúc Trống -> Có Đá, sẽ được <strong>Ăn Liên Hoàn</strong>.</li>
+                    </ul>
+                </div>
+                <p><strong>4. Luật Gieo:</strong> Nếu đến lượt người chơi mà tất cả 5 ô Dân của họ đều trống, họ phải dùng 10 viên đá nhỏ từ điểm đã ăn của mình để rải lại vào 10 ô Dân (mỗi ô 1 viên). Nếu không đủ 10 viên, trò chơi kết thúc (phá sản).</p>
+                <p><strong>5. Kết thúc:</strong> Trò chơi kết thúc khi cả hai ô Quan không còn viên đá to nào. Toàn bộ số đá Dân còn lại trên sân thuộc về người chơi sở hữu hàng đó (luật "Chán"). Ai có tổng điểm lớn hơn sẽ thắng.</p>
+            </div>
+            <button onclick="toggleModal('instructions-modal', false)" class="mt-8 w-full bg-[#fb8c00] hover:bg-[#f57c00] text-white font-bold py-3 px-4 rounded-xl transition uppercase tracking-wider">Đã hiểu & Đóng</button>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="fixed inset-0 bg-black/95 hidden flex-col justify-center items-center z-[1002] p-4 backdrop-blur-sm">
+        <div class="bg-[#3e2723] p-8 rounded-2xl border-2 border-[#fb8c00] max-w-md w-full text-[#c9d1d9] shadow-2xl text-center">
+            <div id="go-icon" class="text-6xl mb-4">🏆</div>
+            <h2 id="go-title" class="text-3xl font-black mb-2 text-amber-500 uppercase">Trận Đấu Kết Thúc</h2>
+            <div class="space-y-3 my-6 text-lg bg-[#271815] p-4 rounded-xl border border-[#5d4037]">
+                <p id="go-winner" class="font-bold text-green-400"></p>
+                <p id="go-loser" class="font-medium text-rose-400"></p>
+            </div>
+            <button onclick="playAgain()" class="w-full bg-[#fb8c00] hover:bg-[#f57c00] text-white font-bold py-3 px-4 rounded-xl transition uppercase tracking-wider">Chơi Ván Mới</button>
+        </div>
+    </div>
+
+    <!-- Header / Top Bar -->
+    <div class="w-full max-w-7xl flex justify-between items-center mb-4 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex items-center gap-3">
+            <div class="bg-amber-100 p-2 rounded text-amber-700 text-xl"><i class="fas fa-chess-board"></i></div>
+            <h1 class="text-xl font-black text-slate-800 uppercase tracking-wide">Ô Ăn Quan AI</h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <label class="text-xs font-bold text-slate-500 uppercase">Độ khó</label>
+                <select id="difficulty" class="border border-slate-200 rounded p-1.5 font-bold text-slate-700 bg-slate-50 outline-none" disabled>
+                    <option value="1">Dễ</option>
+                    <option value="2" selected>Trung bình</option>
+                    <option value="4">Khó</option>
+                </select>
+            </div>
+            <button onclick="resetToMainMenu()" class="bg-slate-600 hover:bg-slate-700 text-white font-bold py-1.5 px-4 rounded transition">
+                <i class="fas fa-redo-alt mr-1"></i> Đổi chế độ
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Game Container -->
+    <div class="w-full max-w-7xl grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- CỘT TRÁI: BÀN CỜ & CÂY AI -->
+        <div class="lg:col-span-8 flex flex-col">
+            <div class="wood-board">
+                <div id="label-top" class="stat-item" style="background: var(--ai-color); margin-bottom:15px;">AI ENGINE / PLAYER 2</div>
+
+                <div class="game-grid" id="board-container"></div>
+
+                <div id="label-bottom" class="stat-item" style="background: var(--player-color); margin-top:15px;">PLAYER 1</div>
+            </div>
+
+            <!-- AI Tree Visualizer -->
+            <div class="mt-4">
+                <div class="flex justify-between items-center mb-1">
+                    <div class="flex gap-3 text-[10px] font-bold">
+                        <span class="text-slate-500 flex items-center"><i class="fas fa-mouse-pointer mr-1"></i>Kéo để xem</span>
+                        <span class="text-green-600 flex items-center"><span class="inline-block w-2 h-2 bg-green-500 rounded-full mr-1"></span>Nhánh Tính</span>
+                        <span class="text-rose-600 flex items-center"><span class="inline-block w-2 h-2 bg-rose-500 rounded-full mr-1"></span>Bị Cắt</span>
+                    </div>
+                </div>
+                <div id="tree-canvas-container">
+                    <div class="h-full flex items-center justify-center text-[#8b949e] italic text-sm">Cây quyết định sẽ hiển thị khi AI suy nghĩ...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CỘT PHẢI: TRẠNG THÁI & TERMINAL CONSOLE -->
+        <div class="lg:col-span-4 flex flex-col h-[800px]">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-4 flex flex-col gap-3">
+                <div class="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-100">
+                    <div class="text-center">
+                        <div class="text-[10px] font-bold text-slate-400 uppercase">Player 1</div>
+                        <div class="text-2xl font-black text-[var(--player-color)]" id="s1">0</div>
+                    </div>
+                    <div id="turn-display" class="bg-slate-800 text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-inner">LƯỢT: P1</div>
+                    <div class="text-center">
+                        <div class="text-[10px] font-bold text-slate-400 uppercase" id="p2-name-display">Player 2</div>
+                        <div class="text-2xl font-black text-[var(--ai-color)]" id="s2">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="console flex-1 flex flex-col" id="console">
+                <div class="log-header-turn mb-2">--- NHẬT KÝ TRẬN ĐẤU ---</div>
+                <div id="log-content" class="flex-1 space-y-1"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- MODAL CONTROLS ---
+        function toggleModal(id, show) {
+            const el = document.getElementById(id);
+            if (show) { el.classList.remove('hidden'); el.classList.add('flex'); }
+            else { el.classList.add('hidden'); el.classList.remove('flex'); }
+        }
+
+        function showDifficultyMenu() {
+            document.getElementById('main-menu-box').style.display = 'none';
+            document.getElementById('difficulty-menu-box').style.display = 'block';
+        }
+
+        function hideDifficultyMenu() {
+            document.getElementById('main-menu-box').style.display = 'block';
+            document.getElementById('difficulty-menu-box').style.display = 'none';
+        }
+
+        function resetToMainMenu() {
+            toggleModal('game-over-modal', false);
+            toggleModal('instructions-modal', false);
+            document.getElementById('mode-overlay').style.display = 'flex';
+            document.getElementById('main-menu-box').style.display = 'block';
+            document.getElementById('difficulty-menu-box').style.display = 'none';
+        }
+
+        function playAgain() {
+            toggleModal('game-over-modal', false);
+            startGame(gameMode, parseInt(document.getElementById('difficulty').value) || 2);
+        }
+
+        // --- GAME STATE ---
+        let gameState = { board: [], p1Score: 0, p2Score: 0, isP1Turn: true, gameOver: false };
+        let gameMode = 'pve', selectedIdx = null, isMoving = false;
+        const CW = 1, CCW = -1;
+        const logContentEl = document.getElementById('log-content');
+        const treeContainer = document.getElementById('tree-canvas-container');
+
+        // Mouse Drag for Tree
+        let isDown = false, startX, startY, scrollLeft, scrollTop;
+        treeContainer.addEventListener('mousedown', (e) => {
+            isDown = true; startX = e.pageX - treeContainer.offsetLeft; startY = e.pageY - treeContainer.offsetTop;
+            scrollLeft = treeContainer.scrollLeft; scrollTop = treeContainer.scrollTop;
+        });
+        treeContainer.addEventListener('mouseleave', () => isDown = false);
+        treeContainer.addEventListener('mouseup', () => isDown = false);
+        treeContainer.addEventListener('mousemove', (e) => {
+            if (!isDown) return; e.preventDefault();
+            treeContainer.scrollLeft = scrollLeft - (e.pageX - treeContainer.offsetLeft - startX);
+            treeContainer.scrollTop = scrollTop - (e.pageY - treeContainer.offsetTop - startY);
+        });
+
+        // --- CORE GAME LOOP ---
+        function startGame(mode, depth = 2) {
+            gameMode = mode;
+            document.getElementById('mode-overlay').style.display = 'none';
+
+            if (mode === 'pve') { document.getElementById('difficulty').value = depth; }
+
+            document.getElementById('p2-name-display').innerText = mode === 'pve' ? 'AI Engine' : 'Player 2';
+            document.getElementById('label-top').innerText = mode === 'pve' ? 'AI ENGINE / PLAYER 2' : 'PLAYER 2';
+
+            gameState = {
+                board: [10, 5, 5, 5, 5, 5, 10, 5, 5, 5, 5, 5],
+                p1Score: 0,
+                p2Score: 0,
+                isP1Turn: true,
+                gameOver: false
+            };
+            selectedIdx = null; isMoving = false;
+            logContentEl.innerHTML = '';
+            treeContainer.innerHTML = '<div class="h-full flex items-center justify-center text-[#8b949e] italic text-sm">Cây quyết định sẽ hiển thị khi AI suy nghĩ...</div>';
+
+            let diffName = depth == 1 ? "Dễ" : (depth == 4 ? "Khó" : "Trung bình");
+            log(`Khởi tạo chế độ: ${mode === 'pve' ? 'Người vs Máy (' + diffName + ')' : 'PvP'}`, "log-header-turn");
+            updateUI();
+        }
+
+        function updateUI() {
+            const boardEl = document.getElementById('board-container'); boardEl.innerHTML = '';
+            const gridOrder = [0, 11, 10, 9, 8, 7, 6, 1, 2, 3, 4, 5];
+
+            gridOrder.forEach(i => {
+                const val = gameState.board[i], isQuan = (i === 0 || i === 6), cell = document.createElement('div');
+                cell.id = `cell-${i}`; cell.className = `cell ${isQuan ? 'quan' : ''} ${i===0 ? 'quan-left' : (i===6 ? 'quan-right' : '')}`;
+
+                // Nhãn vị trí ô (Ô 0 -> Ô 11)
+                let lbCls = "absolute text-[10px] font-black text-[#ffeb3b] bg-[#3e2723] px-1.5 py-0.5 rounded shadow border border-[#fb8c00] z-30 whitespace-nowrap";
+                let indexLabel = '';
+                if (i >= 1 && i <= 5) indexLabel = `<div class="${lbCls} -bottom-3 left-1/2 transform -translate-x-1/2">Ô ${i}</div>`;
+                else if (i >= 7 && i <= 11) indexLabel = `<div class="${lbCls} -top-3 left-1/2 transform -translate-x-1/2">Ô ${i}</div>`;
+                else if (i === 0) indexLabel = `<div class="${lbCls} -left-5 top-1/2 transform -translate-y-1/2">Ô 0</div>`;
+                else if (i === 6) indexLabel = `<div class="${lbCls} -right-5 top-1/2 transform -translate-y-1/2">Ô 6</div>`;
+
+                // Vẽ sỏi đồ họa
+                let stonesHtml = `<div class="flex flex-wrap justify-center content-center items-center w-full h-full p-2 z-10 pointer-events-none">`;
+                let sCount = val;
+
+                if (isQuan && val >= 10) { stonesHtml += `<div class="quan-pebble"></div>`; sCount -= 10; }
+
+                let renderCount = Math.min(sCount, 20); // Tối đa vẽ 20 viên để không tràn ô
+                for(let k=0; k<renderCount; k++) stonesHtml += `<div class="pebble"></div>`;
+                if (sCount > 20) stonesHtml += `<div class="text-[12px] font-bold text-white drop-shadow-md ml-1">+${sCount - 20}</div>`;
+                stonesHtml += `</div>`;
+
+                // Huy hiệu điểm tổng ở góc dưới
+                let badgeHtml = `<div class="absolute -bottom-2 -right-2 bg-slate-800 text-white text-[11px] font-black px-1.5 py-0.5 rounded-full z-30 shadow-md border border-slate-600">${val}</div>`;
+
+                // Overlay Nút rải trên ô đang chọn
+                let arrowsHtml = '';
+                let isCurrentPlayerTurn = (gameState.isP1Turn && i >= 1 && i <= 5) || (!gameState.isP1Turn && i >= 7 && i <= 11 && gameMode === 'pvp');
+                if (i === selectedIdx && !isMoving && !gameState.gameOver && isCurrentPlayerTurn) {
+                    arrowsHtml = `
+                        <div class="absolute -top-12 left-1/2 transform -translate-x-1/2 flex gap-2 z-40 bg-[#3e2723] p-1.5 rounded-lg border border-[#fb8c00] shadow-2xl">
+                            <button onclick="event.stopPropagation(); handleMoveAction(${CCW})" class="bg-[#fb8c00] hover:bg-[#f57c00] text-white font-bold py-1 px-2.5 rounded shadow text-xs whitespace-nowrap">⬅ Rải Ngược</button>
+                            <button onclick="event.stopPropagation(); handleMoveAction(${CW})" class="bg-[#fb8c00] hover:bg-[#f57c00] text-white font-bold py-1 px-2.5 rounded shadow text-xs whitespace-nowrap">Rải Xuôi ⮕</button>
+                        </div>
+                    `;
+                }
+
+                cell.innerHTML = indexLabel + stonesHtml + badgeHtml + arrowsHtml;
+
+                if (!isQuan) cell.onclick = () => { if (!isMoving && !gameState.gameOver) { selectedIdx = i; updateUI(); } };
+
+                if (i === selectedIdx) cell.classList.add('active');
+                if (isMoving || gameState.gameOver || (gameState.isP1Turn && (i>5 || val===0)) || (!gameState.isP1Turn && (i<7 || val===0 || gameMode==='pve'))) {
+                    cell.classList.add('disabled');
+                }
+                boardEl.appendChild(cell);
+            });
+
+            document.getElementById('s1').innerText = gameState.p1Score; document.getElementById('s2').innerText = gameState.p2Score;
+            const tDisp = document.getElementById('turn-display');
+            tDisp.innerText = gameState.isP1Turn ? "LƯỢT: P1" : (gameMode==='pve' ? "LƯỢT: AI" : "LƯỢT: P2");
+            tDisp.style.background = gameState.isP1Turn ? "var(--player-color)" : "var(--ai-color)";
+        }
+
+        function log(msg, className = "") {
+            const time = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+            logContentEl.innerHTML += `<div class="${className}"><span class="text-slate-600 text-[10px] mr-1">[${time}]</span> ${msg}</div>`;
+            const consoleEl = document.getElementById('console'); consoleEl.scrollTop = consoleEl.scrollHeight;
+        }
+
+        function handleMoveAction(dir) {
+            if (selectedIdx === null || isMoving) return;
+            isMoving = true; updateUI();
+
+            const pTag = gameState.isP1Turn ? "P1" : (gameMode === 'pve' ? "AI" : "P2");
+            log(`>>> LƯỢT CỦA ${pTag} <<<`, "log-header-turn");
+            log(`${pTag} bốc ô ${selectedIdx}, rải ${dir === CW ? 'XUÔI ↷' : 'NGƯỢC ↶'}`, gameState.isP1Turn ? "log-p1" : "log-p2");
+
+            let res = movePebbles(gameState, selectedIdx, dir, gameState.isP1Turn, true);
+            res.logs.forEach(step => log(`- ${step}`, "log-ai-think"));
+            if (res.scoreGained > 0) log(`[ĂN QUÂN] ${pTag} ăn được ${res.scoreGained} điểm.`, "log-score");
+
+            gameState.board = res.board; gameState.p1Score = res.p1Score; gameState.p2Score = res.p2Score;
+            if (checkGameOver()) return;
+
+            gameState.isP1Turn = !gameState.isP1Turn;
+            let refillState = handleEmptyRows(gameState, gameState.isP1Turn);
+            Object.assign(gameState, { board: refillState.board, p1Score: refillState.p1Score, p2Score: refillState.p2Score });
+
+            if (refillState.isGameOver) return displayGameOver(`${pTag} hết quân và không đủ 10 điểm để rải. Bị xử thua!`);
+
+            selectedIdx = null; isMoving = false; updateUI();
+            if (!gameState.isP1Turn && gameMode === 'pve') setTimeout(aiTurn, 600);
+        }
+
+        function movePebbles(state, startPit, dir, isP1, logE = false) {
+            let b = [...state.board], score = 0, curr = startPit, hand = b[curr], logs = [];
+            b[curr] = 0;
+            while (true) {
+                while (hand > 0) { curr = (curr + dir + 12) % 12; b[curr]++; hand--; }
+                let next = (curr + dir + 12) % 12;
+                if (b[next] > 0) {
+                    if (next === 0 || next === 6) { if(logE) logs.push(`Gặp Quan ô ${next}, dừng.`); break; }
+                    if(logE) logs.push(`Tới ô ${next} có ${b[next]} quân, rải tiếp.`);
+                    hand = b[next]; b[next] = 0; curr = next;
+                } else {
+                    let target = (next + dir + 12) % 12, captured = false;
+                    while (b[next] === 0 && b[target] > 0) {
+                        score += b[target]; if(logE) logs.push(`Ăn trắng ô ${target} (+${b[target]}).`);
+                        b[target] = 0; captured = true;
+                        next = (target + dir + 12) % 12; target = (next + dir + 12) % 12;
+                    }
+                    if(logE && !captured) logs.push("Dừng tại ô trống, kết thúc lượt.");
+                    break;
+                }
+            }
+            return { board: b, p1Score: state.p1Score + (isP1 ? score : 0), p2Score: state.p2Score + (!isP1 ? score : 0), scoreGained: score, logs };
+        }
+
+        function handleEmptyRows(state, isP1Next, isSim = false) {
+            let b = [...state.board], p1S = state.p1Score, p2S = state.p2Score;
+            let range = isP1Next ? [1, 5] : [7, 11], sum = b.slice(range[0], range[1]+1).reduce((a,c)=>a+c,0);
+
+            if (sum === 0 && (b[0] > 0 || b[6] > 0)) {
+                if ((isP1Next ? p1S : p2S) < 10) return { ...state, isGameOver: true };
+                if (!isSim) log(`[LUẬT GIEO QUÂN] ${isP1Next ? "P1" : (gameMode==='pve'?"AI":"P2")} dùng 10 điểm để rải lại dân.`, "log-danger");
+                if (isP1Next) p1S -= 10; else p2S -= 10;
+                for (let i of [1,2,3,4,5,7,8,9,10,11]) b[i]++;
+            }
+            return { board: b, p1Score: p1S, p2Score: p2S, isGameOver: false };
+        }
+
+        function checkGameOver() {
+            if (gameState.board[0] === 0 && gameState.board[6] === 0) {
+                for(let i=1; i<=5; i++) gameState.p1Score += gameState.board[i];
+                for(let i=7; i<=11; i++) gameState.p2Score += gameState.board[i];
+                for(let i=1; i<=11; i++) if(i!=6) gameState.board[i] = 0;
+                displayGameOver("Hết Quan, tự động thu quân về nhà.");
+                return true;
+            }
+            return false;
+        }
+
+        function displayGameOver(reasonStr = "") {
+            gameState.gameOver = true; updateUI();
+
+            const p1Name = "Player 1", p2Name = gameMode === 'pve' ? "AI Engine" : "Player 2";
+            const s1 = gameState.p1Score, s2 = gameState.p2Score;
+            s
+            const title = document.getElementById('go-title'), winEl = document.getElementById('go-winner'), loseEl = document.getElementById('go-loser'), icon = document.getElementById('go-icon');
+
+            if (s1 > s2) {
+                icon.innerText = "🏆"; title.innerText = "Chiến Thắng!";
+                winEl.innerText = `Thắng: ${p1Name} (${s1} điểm)`; loseEl.innerText = `Thua: ${p2Name} (${s2} điểm)`;
+            } else if (s2 > s1) {
+                icon.innerText = gameMode === 'pve' ? "🤖" : "🏆"; title.innerText = gameMode === 'pve' ? "AI Thắng!" : "Chiến Thắng!";
+                winEl.innerText = `Thắng: ${p2Name} (${s2} điểm)`; loseEl.innerText = `Thua: ${p1Name} (${s1} điểm)`;
+            } else {
+                icon.innerText = "🤝"; title.innerText = "Hòa Nhau!";
+                winEl.innerText = `${p1Name}: ${s1} điểm`; loseEl.innerText = `${p2Name}: ${s2} điểm`;
+            }
+
+            if(reasonStr) log(`[KẾT THÚC] ${reasonStr}`, "log-danger");
+            log(`=== TỶ SỐ CUỐI: P1 (${s1}) - P2 (${s2}) ===`, "log-header-turn");
+            setTimeout(() => toggleModal('game-over-modal', true), 600);
+        }
+
+        // --- CÀI ĐẶT LẠI MINIMAX CHUẨN ---
+        function minimax(state, depth, alpha, beta, isMax, parentNode) {
+            if (depth === 0 || (state.board[0]===0 && state.board[6]===0)) {
+                return { score: state.p2Score - state.p1Score };
+            }
+
+            let start = isMax ? 7 : 1, end = isMax ? 11 : 5, moves = [];
+            for (let i = start; i <= end; i++) {
+                if (state.board[i] > 0) {
+                    moves.push({ pit: i, dir: CW }, { pit: i, dir: CCW });
+                }
+            }
+
+            let bestMove = null, bestEval = isMax ? -Infinity : Infinity;
+
+            for (let move of moves) {
+                let nextState = handleEmptyRows(movePebbles(state, move.pit, move.dir, !isMax), !isMax, true);
+                if (nextState.isGameOver) continue;
+
+                let node = { label: isMax ? `${move.pit}${move.dir==CW?'↷':'↶'}` : `P:${move.pit}`, children: [], pruned: false, score: null };
+                parentNode.children.push(node);
+
+                let evalRes = minimax(nextState, depth - 1, alpha, beta, !isMax, node);
+                node.score = evalRes.score;
+
+                if (isMax) {
+                    if (evalRes.score > bestEval) { bestEval = evalRes.score; bestMove = move; }
+                    alpha = Math.max(alpha, evalRes.score);
+                } else {
+                    if (evalRes.score < bestEval) { bestEval = evalRes.score; bestMove = move; }
+                    beta = Math.min(beta, evalRes.score);
+                }
+
+                if (beta <= alpha) {
+                    node.pruned = true;
+                    break;
+                }
+            }
+            return { score: (bestEval !== -Infinity && bestEval !== Infinity) ? bestEval : (state.p2Score - state.p1Score), move: bestMove };
+        }
+
+        function drawVisualTree(node, x, y, level, spacing, wrapper) {
+            const nodeDiv = document.createElement('div');
+            nodeDiv.className = `tree-node-circle ${node.pruned ? 'pruned' : ''}`;
+            nodeDiv.style.left = `${x}px`; nodeDiv.style.top = `${y}px`;
+            nodeDiv.innerHTML = node.score !== null ? node.score : '?';
+            const labelDiv = document.createElement('div');
+            labelDiv.className = 'node-label'; labelDiv.innerText = node.label;
+            nodeDiv.appendChild(labelDiv); wrapper.appendChild(nodeDiv);
+
+            if (node.children && node.children.length > 0) {
+                const childY = y + 70, startX = x - ((node.children.length - 1) * spacing) / 2;
+                node.children.forEach((child, index) => {
+                    const childX = startX + index * spacing;
+                    const line = document.createElement('div');
+                    line.className = `line-connection ${child.pruned ? 'pruned-line' : ''}`;
+                    const dx = childX - x, dy = childY - y;
+                    line.style.width = `${Math.sqrt(dx*dx + dy*dy)}px`; line.style.left = `${x + 16}px`; line.style.top = `${y + 16}px`;
+                    line.style.transform = `rotate(${Math.atan2(dy, dx) * 180 / Math.PI}deg)`;
+                    wrapper.appendChild(line);
+                    drawVisualTree(child, childX, childY, level + 1, spacing * 0.45, wrapper);
+                });
+            }
+        }
+
+        function aiTurn() {
+            if (gameState.gameOver) return;
+            log("AI đang phân tích cây quyết định (Minimax)...", "log-ai-think");
+            treeContainer.innerHTML = '<div class="h-full flex items-center justify-center text-green-500 animate-pulse text-sm">Building AVL Tree...</div>';
+
+            const depth = parseInt(document.getElementById('difficulty').value);
+            let rootNode = { label: "ROOT", children: [] };
+
+            setTimeout(() => {
+                let best = minimax(gameState, depth, -Infinity, Infinity, true, rootNode);
+                treeContainer.innerHTML = '<div id="tree-inner-wrapper"></div>';
+
+                const wrapper = document.getElementById('tree-inner-wrapper'), centerX = 2000;
+                drawVisualTree(rootNode, centerX - 16, 20, 0, depth > 2 ? 380 : 150, wrapper);
+                treeContainer.scrollLeft = centerX - (treeContainer.offsetWidth / 2);
+
+                if (best.move) {
+                    // Chọn ô cờ cho AI và thêm thời gian delay nhỏ để người chơi kịp nhìn AI chọn ô nào
+                    selectedIdx = best.move.pit;
+                    updateUI();
+                    setTimeout(() => {
+                        handleMoveAction(best.move.dir);
+                    }, 600);
+                } else {
+                    displayGameOver("AI nhận thua vì không tìm được nước đi hợp lệ.");
+                }
+            }, 100);
+        }
+
+    </script>
+</body>
+</html>
